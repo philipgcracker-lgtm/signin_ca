@@ -14,7 +14,7 @@
 #             runs php artisan test; builds Vite assets (public/build is gitignored,
 #             so it is uploaded separately; cPanel needs no Node).
 #   server  : git pull --ff-only, composer install --no-dev, php artisan migrate
-#             --force, optimize, queue:restart, with maintenance mode around it.
+#             --force, config:cache, view:cache, queue:restart, with maintenance mode around it.
 #
 # One-time server setup (cPanel):
 #   1. Domains > scanin.ca: set Document Root to  <DEPLOY_PATH>/public
@@ -168,6 +168,7 @@ fi
 # Maintenance mode only if the app is already installed.
 if [ -f vendor/autoload.php ]; then
   $PHP artisan down --retry=60 || true
+  trap '$PHP artisan up || echo "WARN: could not leave maintenance mode, run artisan up by hand"' EXIT
 fi
 
 git fetch origin "$BRANCH"
@@ -184,7 +185,9 @@ chmod -R ug+rwX storage bootstrap/cache
 $COMPOSER install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 $PHP artisan migrate --force
 [ -e public/storage ] || $PHP artisan storage:link
-$PHP artisan optimize
+$PHP artisan route:clear
+$PHP artisan config:cache
+$PHP artisan view:cache
 $PHP artisan queue:restart
 $PHP artisan up
 
