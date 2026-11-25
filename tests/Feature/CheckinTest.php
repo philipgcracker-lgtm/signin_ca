@@ -337,6 +337,23 @@ class CheckinTest extends TestCase
         $this->assertSame(4, Message::where('status', 'sent')->count());
     }
 
+    public function test_a_check_in_waits_out_a_concurrent_one_for_the_same_phone_at_another_event(): void
+    {
+        // Another event's request holds the phone-only lock mid-count: this one must not
+        // count or send in parallel, so it records nothing and still shows thank-you.
+        $lock = Cache::lock('checkin-phone:+16135550123', 30);
+        $this->assertTrue($lock->get());
+
+        $this->post('/e/pinehurst/checkin', $this->payload())->assertRedirect('/e/pinehurst/thanks');
+        $this->assertSame(0, Visitor::count());
+        $this->assertSame(0, Message::count());
+
+        $lock->release();
+
+        $this->post('/e/pinehurst/checkin', $this->payload());
+        $this->assertSame(1, Message::count());
+    }
+
     public function test_a_concurrent_request_for_the_same_phone_does_not_create_a_second_visitor(): void
     {
         // Simulate request A holding the per-event+phone lock mid-save.

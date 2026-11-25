@@ -144,7 +144,11 @@ class CheckinController extends Controller
      */
     private function record(array $data, string $phone, Event $event, Agent $agent, ConsentText $consentText, string|false $ip, string $userAgent, SmsProvider $provider): Message
     {
-        return DB::transaction(function () use ($data, $phone, $event, $agent, $consentText, $ip, $userAgent, $provider) {
+        // Serialize the per-phone text count and insert across ALL events for this number
+        // (the caller's lock is per event+phone). The transaction commits before the lock
+        // is released, so the next request sees this message. A timeout surfaces as
+        // LockTimeoutException, handled by the caller.
+        return Cache::lock('checkin-phone:'.$phone, 10)->block(2, fn () => DB::transaction(function () use ($data, $phone, $event, $agent, $consentText, $ip, $userAgent, $provider) {
             $visitor = Visitor::create([
                 'event_id' => $event->id,
                 'full_name' => trim($data['full_name']),
@@ -193,7 +197,7 @@ class CheckinController extends Controller
                 'status' => $limited ? 'failed' : 'queued',
                 'error' => $limited ? self::RATE_LIMITED.': more than '.self::PHONE_SMS_LIMIT_PER_DAY.' check-in texts to this number in 24 hours.' : null,
             ]);
-        });
+        }));
     }
 
     public function thanks(Event $event): View
