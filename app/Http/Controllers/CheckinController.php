@@ -29,8 +29,14 @@ use Illuminate\View\View;
  */
 class CheckinController extends Controller
 {
-    /** Check-ins accepted per event per hour (per-IP limit is the 'checkin' throttle). */
-    private const EVENT_LIMIT_PER_HOUR = 300;
+    /** Recorded check-ins per event per hour (per-IP limit is the 'checkin' throttle). */
+    private const EVENT_LIMIT_PER_HOUR = 150;
+
+    /** Check-in texts one phone number may receive across all events in 24 hours. */
+    private const PHONE_SMS_LIMIT_PER_DAY = 3;
+
+    /** Prefix of Message.error for a text skipped by the per-phone limit. */
+    public const RATE_LIMITED = 'rate_limited';
 
     /** After the event: tell the visitor where they are going before they leave ScanIn. */
     private function leaving(Event $event): Response
@@ -79,10 +85,11 @@ class CheckinController extends Controller
         }
 
         // Per-event cap, keyed on the resolved event id (not the URL slug, which has
-        // case/whitespace variants that all reach the same event).
+        // case/whitespace variants that all reach the same event). Only checked here;
+        // it is counted below once a visitor is actually recorded, so honeypot hits,
+        // invalid input and duplicate phones do not use it up.
         $eventKey = 'checkin-event:'.$event->id;
         abort_if(RateLimiter::tooManyAttempts($eventKey, self::EVENT_LIMIT_PER_HOUR), 429);
-        RateLimiter::hit($eventKey, 3600);
 
         $thanks = redirect()->route('checkin.thanks', $event);
 
@@ -121,8 +128,13 @@ class CheckinController extends Controller
             return $thanks;
         }
 
-        // Runs in this request, after the response is sent: the visitor does not wait for Twilio.
-        SendQueuedMessage::dispatchAfterResponse($message->id);
+        RateLimiter::hit($eventKey, 3600);
+
+        // A message skipped by the per-phone limit is already failed: nothing to send.
+        if ($message->status === 'queued') {
+            // Runs in this request, after the response is sent: the visitor does not wait for Twilio.
+            SendQueuedMessage::dispatchAfterResponse($message->id);
+        }
 
         return $thanks;
     }
@@ -157,6 +169,17 @@ class CheckinController extends Controller
 
             $link = ShortLink::createFor($event->listing_url, $event->id, $visitor->id);
 
+            // Per-phone cap across all events. The visitor and consent are still recorded;
+            // only the text is skipped and logged as failed (rate_limited).
+            $recentTexts = Message::query()
+                ->where('direction', 'out')
+                ->where('kind', 'checkin')
+                ->where('to_addr', $phone)
+                ->where('created_at', '>=', now()->subDay())
+                ->where(fn ($q) => $q->whereNull('error')->orWhere('error', 'not like', self::RATE_LIMITED.'%'))
+                ->count();
+            $limited = $recentTexts >= self::PHONE_SMS_LIMIT_PER_DAY;
+
             return Message::create([
                 'visitor_id' => $visitor->id,
                 'event_id' => $event->id,
@@ -167,7 +190,8 @@ class CheckinController extends Controller
                 'from_addr' => $provider->from(),
                 'body' => CheckinMessage::build($event, $agent, $link->url()),
                 'provider' => $provider->name(),
-                'status' => 'queued',
+                'status' => $limited ? 'failed' : 'queued',
+                'error' => $limited ? self::RATE_LIMITED.': more than '.self::PHONE_SMS_LIMIT_PER_DAY.' check-in texts to this number in 24 hours.' : null,
             ]);
         });
     }

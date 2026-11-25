@@ -253,8 +253,8 @@ class CheckinTest extends TestCase
 
     public function test_checkin_is_rate_limited_per_ip(): void
     {
-        for ($i = 0; $i < 20; $i++) {
-            $this->post('/e/pinehurst/checkin', $this->payload(['phone' => '613555'.str_pad((string) (100 + $i), 4, '0', STR_PAD_LEFT)]));
+        for ($i = 0; $i < 60; $i++) {
+            $this->post('/e/pinehurst/checkin', $this->payload(['phone' => '613555'.str_pad((string) (1000 + $i), 4, '0', STR_PAD_LEFT)]));
         }
 
         $this->post('/e/pinehurst/checkin', $this->payload(['phone' => '6135559999']))->assertStatus(429);
@@ -264,12 +264,77 @@ class CheckinTest extends TestCase
     {
         // MySQL treats 'PINEHURST' and 'pinehurst ' as the same slug, so a limiter
         // keyed on the raw URL segment could be sidestepped. The key is the event id.
-        for ($i = 0; $i < 300; $i++) {
+        for ($i = 0; $i < 150; $i++) {
             RateLimiter::hit('checkin-event:'.$this->event->id, 3600);
         }
 
         $this->post('/e/pinehurst/checkin', $this->payload())->assertStatus(429);
         $this->assertSame(0, Visitor::count());
+    }
+
+    public function test_event_cap_counts_only_recorded_visitors(): void
+    {
+        $key = 'checkin-event:'.$this->event->id;
+
+        $this->post('/e/pinehurst/checkin', $this->payload(['website' => 'http://spam.example']));
+        $this->post('/e/pinehurst/checkin', $this->payload(['phone' => 'not a number']));
+        $this->assertSame(0, RateLimiter::attempts($key));
+
+        $this->post('/e/pinehurst/checkin', $this->payload());
+        $this->assertSame(1, RateLimiter::attempts($key));
+
+        // Same phone again: duplicate, no new visitor, no use of the cap.
+        $this->post('/e/pinehurst/checkin', $this->payload(['phone' => '613-555-0123']));
+        $this->assertSame(1, RateLimiter::attempts($key));
+    }
+
+    public function test_event_cap_allows_the_150th_recorded_check_in_then_refuses(): void
+    {
+        for ($i = 0; $i < 149; $i++) {
+            RateLimiter::hit('checkin-event:'.$this->event->id, 3600);
+        }
+
+        $this->post('/e/pinehurst/checkin', $this->payload())->assertRedirect('/e/pinehurst/thanks');
+        $this->post('/e/pinehurst/checkin', $this->payload(['phone' => '6135559999']))->assertStatus(429);
+        $this->assertSame(1, Visitor::count());
+    }
+
+    public function test_a_fourth_text_to_one_number_in_24_hours_is_skipped_but_the_visitor_is_recorded(): void
+    {
+        for ($i = 1; $i <= 4; $i++) {
+            $event = Event::factory()->create(['agent_id' => $this->agent->id, 'slug' => "house-{$i}", 'listing_url' => 'https://derekbreton.ca/listing/'.$i]);
+
+            $this->post("/e/house-{$i}/checkin", $this->payload())->assertRedirect("/e/house-{$i}/thanks");
+        }
+
+        $this->assertSame(4, Visitor::count());
+        $this->assertSame(4, Consent::count());
+        $this->assertSame(4, Message::count());
+        $this->assertSame(3, Message::where('status', 'sent')->count());
+
+        $limited = Message::where('status', 'failed')->sole();
+        $this->assertStringStartsWith('rate_limited', $limited->error);
+        $this->assertSame(Visitor::latest('id')->first()->id, $limited->visitor_id);
+
+        // A different number is unaffected.
+        $this->post('/e/house-4/checkin', $this->payload(['phone' => '6135559999']));
+        $this->assertSame('sent', Message::where('to_addr', '+16135559999')->sole()->status);
+    }
+
+    public function test_the_per_phone_text_limit_resets_after_24_hours(): void
+    {
+        for ($i = 1; $i <= 4; $i++) {
+            Event::factory()->create(['agent_id' => $this->agent->id, 'slug' => "day-{$i}", 'listing_url' => 'https://derekbreton.ca/listing/'.$i]);
+            $this->post("/e/day-{$i}/checkin", $this->payload());
+        }
+        $this->assertSame(1, Message::where('status', 'failed')->count());
+
+        $this->travel(25)->hours();
+        Event::factory()->create(['agent_id' => $this->agent->id, 'slug' => 'day-5', 'listing_url' => 'https://derekbreton.ca/listing/5']);
+        $this->post('/e/day-5/checkin', $this->payload());
+
+        $this->assertSame(1, Message::where('status', 'failed')->count());
+        $this->assertSame(4, Message::where('status', 'sent')->count());
     }
 
     public function test_a_concurrent_request_for_the_same_phone_does_not_create_a_second_visitor(): void
