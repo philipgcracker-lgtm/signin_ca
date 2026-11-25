@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@yield('title') | ScanIn</title>
 <meta name="description" content="@yield('description')">
+<link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
 @stack('head')
 <style>
 *{box-sizing:border-box}
