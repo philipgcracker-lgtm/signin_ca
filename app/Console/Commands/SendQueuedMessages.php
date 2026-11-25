@@ -17,8 +17,23 @@ class SendQueuedMessages extends Command
 
     protected $description = 'Send outbound messages that are still queued';
 
+    /** A claimed message still queued after this long was lost mid-send. */
+    private const STUCK_AFTER_MINUTES = 5;
+
     public function handle(MessageSender $sender): int
     {
+        // Sweep: claimed (updated_at set) but never finished, e.g. the process died
+        // mid-send. Mark failed so it counts in failed totals instead of vanishing.
+        $stuck = Message::query()
+            ->where('direction', 'out')
+            ->where('status', 'queued')
+            ->where('updated_at', '<', now()->subMinutes(self::STUCK_AFTER_MINUTES))
+            ->update([
+                'status' => 'failed',
+                'error' => 'stuck: still queued after '.self::STUCK_AFTER_MINUTES.' minutes, send outcome unknown.',
+                'updated_at' => now(),
+            ]);
+
         $ids = Message::query()
             ->where('direction', 'out')
             ->where('status', 'queued')
@@ -30,6 +45,10 @@ class SendQueuedMessages extends Command
 
         foreach ($ids as $id) {
             $sender->send($id);
+        }
+
+        if ($stuck > 0) {
+            $this->warn("Marked {$stuck} stuck message(s) failed.");
         }
 
         $this->info("Processed {$ids->count()} queued message(s).");
