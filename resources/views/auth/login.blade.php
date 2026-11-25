@@ -3,6 +3,10 @@
     <!-- Session Status -->
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
+    @if (filled(config('scanin.contact_email')))
+        <p class="mb-4 text-sm text-gray-600">Registration is closed during the pilot. To request access, email <a class="underline" href="mailto:{{ config('scanin.contact_email') }}?subject={{ rawurlencode('ScanIn pilot access') }}">{{ config('scanin.contact_email') }}</a>.</p>
+    @endif
+
     <form method="POST" action="{{ route('login') }}">
         @csrf
 

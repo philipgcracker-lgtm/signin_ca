@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
 <title>ScanIn: open house sign-in for Canadian agents</title>
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{ url('/') }}">
@@ -110,6 +111,7 @@ footer.f .logo span{color:var(--sage)}
 @media (max-width:640px){.col{border-right:0;border-bottom:1px solid var(--line);padding:28px 0}.hero-grid{padding-top:56px}.card{padding:22px}}
 </style>
 </head>
+@php $pilotHref = filled(config('scanin.contact_email')) ? 'mailto:'.config('scanin.contact_email').'?subject='.rawurlencode('ScanIn pilot access') : route('login'); @endphp
 <body>
 <!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MTQTKZFM" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <a href="#content" class="skip-link">Skip to main content</a>
@@ -129,7 +131,7 @@ footer.f .logo span{color:var(--sage)}
 </div>
 <div class="nav-cta">
 <a class="login" href="{{ route('login') }}">Log in</a>
-<a class="btn btn-light" href="{{ config('scanin.registration_open') ? route('register') : route('login') }}">Get started</a>
+<a class="btn btn-light" href="{{ $pilotHref }}">Request pilot access</a>
 </div>
 </nav>
 </header>
@@ -143,7 +145,7 @@ footer.f .logo span{color:var(--sage)}
 <h1>Ready to stop retyping sign-in sheets at midnight?</h1>
 <p class="lede">Guests scan a QR code at the door and check in on their own phone. ScanIn texts them your listing link and keeps every guest, with their consent on file, in one list.</p>
 <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
-<a class="btn btn-light" href="{{ config('scanin.registration_open') ? route('register') : route('login') }}">Get started</a>
+<a class="btn btn-light" href="{{ $pilotHref }}">Request pilot access</a>
 <a class="btn btn-ghost" href="#how">See how it works</a>
 </div>
 </div>
@@ -166,7 +168,7 @@ footer.f .logo span{color:var(--sage)}
 </div>
 
 <div class="calm">
-<p>Relax, Sonya.</p>
+<p>Relax.</p>
 <p style="color:var(--sage-l)">Everyone who signed in is already in your list.</p>
 </div>
 
@@ -211,7 +213,7 @@ footer.f .logo span{color:var(--sage)}
 <div class="wrap center">
 <h2>Live before Sunday.</h2>
 <p>A few minutes to set up. Nothing to carry or wipe down.</p>
-<a class="btn btn-dark" href="{{ config('scanin.registration_open') ? route('register') : route('login') }}" style="margin-top:8px">Get started</a>
+<a class="btn btn-dark" href="{{ $pilotHref }}" style="margin-top:8px">Request pilot access</a>
 </div>
 <div class="cols">
 <div class="col"><span class="n">01</span><h3>Add the open house.</h3><p>Address, time, and a link to your own listing page. No data feed to hook up.</p></div>
@@ -243,16 +245,15 @@ footer.f .logo span{color:var(--sage)}
 <div class="frow rev">
 <div class="ftxt">
 <h3>A seller recap, without the spreadsheet.</h3>
-<p>Visitor count, how many were pre-approved or already had an agent, buying timelines, and what guests said about the home, in a clean PDF for your seller. <strong>Coming soon.</strong></p>
+<p>Visitor count, how many were pre-approved or already had an agent, buying timelines in a clean PDF for your seller. <strong>Coming soon.</strong></p>
 </div>
 <div class="card" aria-label="Sample seller recap">
 <div class="hd"><span>Sample seller recap · 42 Maple Crescent</span><span class="tag">COMING SOON</span></div>
 <div class="stats">
 <div class="stat"><b>18</b><small>Visitors</small></div>
 <div class="stat"><b>5</b><small>Pre-approved</small></div>
-<div class="stat"><b>4.0</b><small>Avg. rating</small></div>
+<div class="stat"><b>6</b><small>Have an agent</small></div>
 </div>
-<p style="font-size:14px;color:#e6e1d8">“Loved the kitchen. Worried about the busy street.” <span style="color:var(--soft)">(sample comment)</span></p>
 </div>
 </div>
 </div>
@@ -263,7 +264,7 @@ footer.f .logo span{color:var(--sage)}
 <div class="final">
 <h2>Your next open house is the easiest place to start.</h2>
 <p>Set it up this week. Every guest in one place by Sunday night.</p>
-<a class="btn btn-light" href="{{ config('scanin.registration_open') ? route('register') : route('login') }}">Get started</a>
+<a class="btn btn-light" href="{{ $pilotHref }}">Request pilot access</a>
 </div>
 </section>
 </main>
