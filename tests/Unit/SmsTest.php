@@ -99,6 +99,43 @@ class SmsTest extends TestCase
         }
     }
 
+    #[DataProvider('twilioFailures')]
+    public function test_twilio_failures_are_classified_transient_or_rejected(int $status, string $prefix): void
+    {
+        Http::fake(['api.twilio.com/*' => Http::response(['message' => 'boom'], $status)]);
+
+        try {
+            (new TwilioSmsProvider('ACtest', 'secret', '+16135550000'))->send('+16135550123', 'hi');
+            $this->fail('expected SmsException');
+        } catch (SmsException $e) {
+            $this->assertStringStartsWith($prefix.': Twilio HTTP '.$status, $e->getMessage());
+        }
+    }
+
+    public static function twilioFailures(): array
+    {
+        return [
+            'rate limited' => [429, 'transient'],
+            'server error' => [500, 'transient'],
+            'unavailable' => [503, 'transient'],
+            'bad number' => [400, 'rejected'],
+            'unauthorized' => [401, 'rejected'],
+            'not found' => [404, 'rejected'],
+        ];
+    }
+
+    public function test_twilio_connection_error_is_transient(): void
+    {
+        Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('timeout'));
+
+        try {
+            (new TwilioSmsProvider('ACtest', 'secret', '+16135550000'))->send('+16135550123', 'hi');
+            $this->fail('expected SmsException');
+        } catch (SmsException $e) {
+            $this->assertStringStartsWith('transient:', $e->getMessage());
+        }
+    }
+
     public function test_twilio_requires_configuration(): void
     {
         $this->expectException(SmsException::class);
