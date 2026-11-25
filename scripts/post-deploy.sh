@@ -40,9 +40,18 @@ echo "php: $PHP ($("$PHP" -r 'echo PHP_VERSION;'))"
 [ -f .env ]               || fail ".env missing in $APP"
 [ -f public/build/manifest.json ] || echo "WARN: public/build/manifest.json missing (Vite assets not shipped)"
 
-# Drop the old cached config first, so migrate and the seed below read the current
-# .env (a cached config ignores .env edits). `optimize` rebuilds the cache after.
+# Drop the old cached config and routes first, so migrate and the seed below read the
+# current .env (a cached config ignores .env edits) and a stale routes-v7.php can never
+# serve old routes. Config and views are rebuilt below; routes are deliberately NOT cached.
 "$PHP" artisan config:clear
+"$PHP" artisan route:clear
+
+# NOTE: do not deploy during an open house. The site is in maintenance mode (503) while
+# migrate runs, so check-ins and the public pages are unavailable for that window.
+# The trap brings the site back up on ANY exit, including a failed migration or seed step.
+# (It stays down until the script ends, so the one-off marker steps below run behind it too.)
+trap '"$PHP" artisan up || echo "WARN: could not leave maintenance mode, run artisan up by hand"' EXIT
+"$PHP" artisan down --retry=60 || echo "WARN: could not enter maintenance mode"
 
 "$PHP" artisan migrate --force
 
@@ -118,7 +127,8 @@ if [ -f "$IP_MARKER" ]; then
 fi
 
 [ -e public/storage ] || "$PHP" artisan storage:link
-"$PHP" artisan optimize
+"$PHP" artisan config:cache
+"$PHP" artisan view:cache
 "$PHP" artisan queue:restart
 
 # Document root: public_html must point at <app>/public. Only ever create a
