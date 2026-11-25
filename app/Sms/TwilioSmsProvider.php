@@ -44,14 +44,18 @@ class TwilioSmsProvider implements SmsProvider
                     'Body' => $body,
                 ]);
         } catch (ConnectionException) {
-            throw new SmsException('Could not reach Twilio (network or timeout).');
+            throw new SmsException('transient: Could not reach Twilio (network or timeout).');
         }
 
         if ($response->failed()) {
             $code = $response->json('code');
             $detail = $response->json('message') ?? 'unknown error';
 
-            throw new SmsException('Twilio HTTP '.$response->status().($code ? " (code {$code})" : '').': '.$detail);
+            // 429 and 5xx are Twilio-side or load problems that may succeed later;
+            // other 4xx (bad number, unverified, opted out) will not.
+            $kind = ($response->status() === 429 || $response->serverError()) ? 'transient' : 'rejected';
+
+            throw new SmsException($kind.': Twilio HTTP '.$response->status().($code ? " (code {$code})" : '').': '.$detail);
         }
 
         $status = (string) $response->json('status');
