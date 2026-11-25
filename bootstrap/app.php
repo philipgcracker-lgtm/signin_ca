@@ -17,6 +17,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // check untouched (no trimming, no ""->null). A reply like "STOP\n" would fail otherwise.
         $middleware->trimStrings(except: [fn (\Illuminate\Http\Request $request) => $request->is('webhooks/*')]);
         $middleware->convertEmptyStringsToNull(except: [fn (\Illuminate\Http\Request $request) => $request->is('webhooks/*')]);
+        // Production only: trust just scanin.ca, so generated URLs (password-reset links) cannot take
+        // their host from a forged Host header. www.scanin.ca is 301'd to the apex by .htaccess before
+        // the app runs. The list is resolved per request, because the app environment is not known yet
+        // while this file loads. Outside production it is empty (no restriction); Laravel also skips
+        // the check on local and under unit tests.
+        $middleware->trustHosts(
+            at: fn () => app()->environment('production') ? ['^scanin\.ca$'] : [],
+            subdomains: false,
+        );
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
         $middleware->alias(['admin' => \App\Http\Middleware\EnsureAdmin::class]);
     })
