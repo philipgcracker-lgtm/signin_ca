@@ -82,6 +82,30 @@ class Event extends Model
         return now()->greaterThanOrEqualTo($this->event_end);
     }
 
+    /** Minutes either side of the listed times during which the QR still checks guests in. */
+    public const CHECKIN_GRACE_MINUTES = 30;
+
+    /** Early arrivals and guests lingering past the end are both real: the QR works in this window. */
+    public function checkinOpensAt(): \Illuminate\Support\Carbon
+    {
+        return $this->event_start->copy()->subMinutes(self::CHECKIN_GRACE_MINUTES);
+    }
+
+    public function checkinClosesAt(): \Illuminate\Support\Carbon
+    {
+        return $this->event_end->copy()->addMinutes(self::CHECKIN_GRACE_MINUTES);
+    }
+
+    public function checkinNotOpenYet(): bool
+    {
+        return now()->lessThan($this->checkinOpensAt());
+    }
+
+    public function checkinClosed(): bool
+    {
+        return now()->greaterThanOrEqualTo($this->checkinClosesAt());
+    }
+
     /**
      * upcoming | live | ended | cancelled, from the clock (not the status column).
      */

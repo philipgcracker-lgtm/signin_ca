@@ -28,6 +28,7 @@ class Agent extends Authenticatable
         'password_hash',
         'phone',
         'brokerage_name',
+        'brokerage_address',
         'headshot_url',
         'google_review_url',
     ];
@@ -66,6 +67,16 @@ class Agent extends Authenticatable
     public function canCreateEvents(): bool
     {
         return $this->isApproved() && ! $this->isSuspended();
+    }
+
+    /**
+     * Texts and the consent wording name the agent as the sender, and CASL wants a
+     * way to reach them: brokerage, mailing address and phone must all be on the profile
+     * before an open house can be created.
+     */
+    public function hasSenderProfile(): bool
+    {
+        return filled($this->brokerage_name) && filled($this->brokerage_address) && filled($this->phone);
     }
 
     public function isPro(): bool

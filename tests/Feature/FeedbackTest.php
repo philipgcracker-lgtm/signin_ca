@@ -201,15 +201,15 @@ class FeedbackTest extends TestCase
     public function test_profile_saves_and_validates_the_google_link(): void
     {
         $this->actingAs($this->agent)
-            ->patch('/profile', ['full_name' => 'Derek Breton', 'email' => $this->agent->email, 'google_review_url' => 'http://insecure.example/x'])
+            ->patch('/profile', ['full_name' => 'Derek Breton', 'email' => $this->agent->email, 'brokerage_name' => 'CB', 'brokerage_address' => '1 Main St', 'phone' => '905 555 0100', 'google_review_url' => 'http://insecure.example/x'])
             ->assertSessionHasErrors('google_review_url');
 
         $this->actingAs($this->agent)
-            ->patch('/profile', ['full_name' => 'Derek Breton', 'email' => $this->agent->email, 'google_review_url' => 'javascript:alert(1)'])
+            ->patch('/profile', ['full_name' => 'Derek Breton', 'email' => $this->agent->email, 'brokerage_name' => 'CB', 'brokerage_address' => '1 Main St', 'phone' => '905 555 0100', 'google_review_url' => 'javascript:alert(1)'])
             ->assertSessionHasErrors('google_review_url');
 
         $this->actingAs($this->agent)
-            ->patch('/profile', ['full_name' => 'Derek Breton', 'email' => $this->agent->email, 'google_review_url' => 'https://g.page/r/new'])
+            ->patch('/profile', ['full_name' => 'Derek Breton', 'email' => $this->agent->email, 'brokerage_name' => 'CB', 'brokerage_address' => '1 Main St', 'phone' => '905 555 0100', 'google_review_url' => 'https://g.page/r/new'])
             ->assertSessionHasNoErrors();
 
         $this->assertSame('https://g.page/r/new', $this->agent->fresh()->google_review_url);

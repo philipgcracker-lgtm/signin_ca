@@ -66,11 +66,19 @@
     @error('phone')<p class="fe" id="phone-error">{{ $message }}</p>@enderror
 
     <div class="consent">
-      <input type="checkbox" id="consent" name="consent" value="1" @checked(old('consent')) required{!! $err('consent') !!}>
+      <input type="checkbox" id="consent" name="consent" value="1" @checked(old('consent'))>
       <label for="consent" style="margin:0;font-weight:400"><span>{{ $consentBody }}</span></label>
     </div>
-    @error('consent')<p class="fe" id="consent-error">{{ $message }}</p>@enderror
-    <p class="purpose">We use your details only to send you this listing. <a href="{{ route('privacy', ['e' => $event->slug]) }}" target="_blank" rel="noopener" style="color:inherit">Read our privacy policy</a>.</p>
+
+    @if ($marketing)
+      <input type="hidden" name="marketing_consent_text_id" value="{{ $marketing->id }}">
+      <div class="consent">
+        <input type="checkbox" id="marketing" name="marketing" value="1" @checked(old('marketing'))>
+        <label for="marketing" style="margin:0;font-weight:400"><span>{{ $marketingBody }}</span></label>
+      </div>
+    @endif
+
+    <p class="purpose">{{ $agent->full_name }} will see the details you enter here and can follow up with you personally. You only get a text if you tick the first box{{ $marketing ? ', and future messages only if you tick the second' : '' }}. Both are optional, and you can check in without ticking either. <a href="{{ route('privacy', ['e' => $event->slug]) }}" target="_blank" rel="noopener" style="color:inherit">Read our privacy policy</a>.</p>
 
     <details{{ $optionalHasError ? ' open' : '' }}>
       <summary>Tell us a little more (optional)</summary>

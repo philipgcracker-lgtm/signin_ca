@@ -151,26 +151,38 @@ class CheckinTest extends TestCase
         $this->assertSame('log', $message->provider);
         $this->assertSame('+16135550123', $message->to_addr);
         $this->assertSame('checkin', $message->kind);
-        $this->assertStringContainsString('74 Pinehurst Drive, Welland', $message->body);
+        $this->assertStringContainsString('74 Pinehurst Drive', $message->body);
         $this->assertStringContainsString($link->url(), $message->body);
         $this->assertStringContainsString('Reply STOP to opt out', $message->body);
-        $this->assertStringContainsString('-Derek Breton, Coldwell Banker Advantage', $message->body);
+        $this->assertStringContainsString('-Derek Breton, Coldwell Banker Advantage, (905) 555-0100', $message->body);
     }
 
-    public function test_message_body_stays_one_segment_for_a_normal_agent(): void
+    public function test_message_body_names_the_sender_and_stays_within_two_segments(): void
     {
         $this->post('/e/pinehurst/checkin', $this->payload());
 
-        $this->assertLessThanOrEqual(160, mb_strlen(Message::sole()->body));
+        // Name, brokerage and phone are never dropped to save a segment; two is the ceiling.
+        $this->assertLessThanOrEqual(306, mb_strlen(Message::sole()->body));
     }
 
-    public function test_consent_is_required(): void
+    public function test_checking_in_without_ticking_the_box_records_the_guest_but_sends_nothing(): void
     {
         $this->post('/e/pinehurst/checkin', $this->payload(['consent' => null]))
-            ->assertSessionHasErrors('consent');
+            ->assertRedirect(route('checkin.thanks', $this->event))
+            ->assertSessionMissing('texting');
 
-        $this->assertSame(0, Visitor::count());
+        $this->assertSame(1, Visitor::count());
         $this->assertSame(0, Message::count());
+        $this->assertSame(0, ShortLink::count());
+        // The "no" is a record too.
+        $this->assertFalse(Consent::sole()->granted);
+
+        $this->get('/e/pinehurst/thanks')->assertSee('Use the button below')->assertDontSee('on its way');
+    }
+
+    public function test_ticking_the_box_flags_the_thanks_page_to_promise_a_text(): void
+    {
+        $this->post('/e/pinehurst/checkin', $this->payload())->assertSessionHas('texting', true);
     }
 
     public function test_invalid_phone_numbers_are_rejected(): void

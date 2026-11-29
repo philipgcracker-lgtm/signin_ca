@@ -24,6 +24,10 @@ class AgentFactory extends Factory
         return [
             'full_name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
+            // The sender details an agent must have on file before creating an open house.
+            'brokerage_name' => 'Test Realty Brokerage',
+            'brokerage_address' => '1 Test St, Welland, ON L3C 1A1',
+            'phone' => '(905) 555-0100',
             'password_hash' => static::$password ??= 'password',
             'approved_at' => now(),
         ];
