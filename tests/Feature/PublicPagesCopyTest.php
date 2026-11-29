@@ -23,6 +23,24 @@ class PublicPagesCopyTest extends TestCase
         $this->event = Event::factory()->create(['agent_id' => $agent->id, 'slug' => 'pinehurst']);
     }
 
+    public function test_favicon_ico_and_social_card_are_real_images(): void
+    {
+        $this->assertGreaterThan(0, filesize(public_path('favicon.ico')));
+        $this->assertSame('image/vnd.microsoft.icon', getimagesize(public_path('favicon.ico'))['mime']);
+
+        [$w, $h] = getimagesize(public_path('og-image.png'));
+        $this->assertSame([1200, 630], [$w, $h]);
+        $this->assertLessThan(300 * 1024, filesize(public_path('og-image.png')));
+    }
+
+    public function test_home_page_points_at_the_social_card(): void
+    {
+        $this->get('/')->assertOk()
+            ->assertSee('property="og:image"', false)
+            ->assertSee('og-image.png', false)
+            ->assertSee('summary_large_image', false);
+    }
+
     public function test_home_cta_requests_pilot_access_by_email_when_contact_email_is_set(): void
     {
         config(['scanin.contact_email' => 'hello@scanin.test', 'scanin.registration_open' => true]);
