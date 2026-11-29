@@ -23,7 +23,7 @@ class SeedPilot extends Command
     protected $description = 'Seed the Pilot 1 open house (74 Pinehurst Drive, Welland) and draft consent wording';
 
     /** Placeholder wording. NOT legally reviewed. Replace via a new version before real visitors. */
-    private const DRAFT_CONSENT = 'I agree to receive a text message from {agent_name} ({brokerage}) with a link to the listing I visited, and a follow-up text asking how I liked the open house. Message and data rates may apply. I can withdraw consent at any time by replying STOP. [DRAFT WORDING - NOT YET REVIEWED BY A LAWYER]';
+    private const DRAFT_CONSENT = 'I agree to receive a text message from {agent_name} ({brokerage}) with a link to the listing I visited. Message and data rates may apply. I can withdraw consent at any time by replying STOP. [DRAFT WORDING - NOT YET REVIEWED BY A LAWYER]';
 
     public function handle(): int
     {

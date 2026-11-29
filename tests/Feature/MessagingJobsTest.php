@@ -111,6 +111,25 @@ class MessagingJobsTest extends TestCase
         $this->assertSame('sent', $alreadySent->fresh()->status);
     }
 
+    public function test_sweep_marks_messages_stuck_in_queued_for_over_five_minutes_as_failed(): void
+    {
+        $stuck = $this->queuedMessage(['created_at' => now()->subMinutes(20)]);
+        $recent = $this->queuedMessage(['created_at' => now()->subMinutes(20)]);
+        $inbound = $this->queuedMessage(['direction' => 'in', 'created_at' => now()->subMinutes(20)]);
+
+        // Claimed (updated_at set) but never finished.
+        Message::whereKey($stuck->id)->update(['updated_at' => now()->subMinutes(6)]);
+        Message::whereKey($recent->id)->update(['updated_at' => now()->subMinutes(2)]);
+        Message::whereKey($inbound->id)->update(['updated_at' => now()->subMinutes(6)]);
+
+        $this->artisan('messages:send-queued')->assertSuccessful();
+
+        $this->assertSame('failed', $stuck->fresh()->status);
+        $this->assertStringStartsWith('stuck', $stuck->fresh()->error);
+        $this->assertSame('queued', $recent->fresh()->status);
+        $this->assertSame('queued', $inbound->fresh()->status);
+    }
+
     public function test_seed_pilot_is_idempotent_and_requires_an_existing_agent(): void
     {
         $this->artisan('scanin:seed-pilot')->assertFailed();

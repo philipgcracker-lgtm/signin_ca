@@ -81,7 +81,7 @@ class QaHardeningTest extends TestCase
 
     public function test_a_refused_checkin_keeps_the_listing_link(): void
     {
-        for ($i = 0; $i < 300; $i++) {
+        for ($i = 0; $i < 150; $i++) {
             RateLimiter::hit('checkin-event:'.$this->event->id, 3600);
         }
 
@@ -96,7 +96,7 @@ class QaHardeningTest extends TestCase
     public function test_a_cancelled_event_shows_no_retry_page(): void
     {
         $this->event->forceFill(['status' => 'cancelled'])->save();
-        for ($i = 0; $i < 300; $i++) {
+        for ($i = 0; $i < 150; $i++) {
             RateLimiter::hit('checkin-event:'.$this->event->id, 3600);
         }
 
@@ -105,8 +105,8 @@ class QaHardeningTest extends TestCase
 
     public function test_the_per_ip_limit_now_allows_a_busy_open_house(): void
     {
-        for ($i = 0; $i < 20; $i++) {
-            $this->post('/e/qa-house/checkin', $this->payload(['phone' => '613555'.str_pad((string) (100 + $i), 4, '0', STR_PAD_LEFT)]))
+        for ($i = 0; $i < 60; $i++) {
+            $this->post('/e/qa-house/checkin', $this->payload(['phone' => '613555'.str_pad((string) (1000 + $i), 4, '0', STR_PAD_LEFT)]))
                 ->assertRedirect();
         }
 
