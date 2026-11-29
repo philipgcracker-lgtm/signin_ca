@@ -14,6 +14,7 @@ use App\Models\SmsSuppression;
 use App\Models\Visitor;
 use App\Services\CheckinMessage;
 use App\Services\PhoneNumber;
+use App\Services\TextLimits;
 use App\Sms\SmsProvider;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
@@ -33,11 +34,8 @@ class CheckinController extends Controller
     /** Recorded check-ins per event per hour (per-IP limit is the 'checkin' throttle). */
     private const EVENT_LIMIT_PER_HOUR = 150;
 
-    /** Check-in texts one phone number may receive across all events in 24 hours. */
-    private const PHONE_SMS_LIMIT_PER_DAY = 3;
-
-    /** Prefix of Message.error for a text skipped by the per-phone limit. */
-    public const RATE_LIMITED = 'rate_limited';
+    /** Kept for callers that read it; the limit itself lives in TextLimits. */
+    public const RATE_LIMITED = TextLimits::RATE_LIMITED;
 
     /** After the event: tell the visitor where they are going before they leave ScanIn. */
     private function leaving(Event $event): Response
@@ -60,7 +58,7 @@ class CheckinController extends Controller
     /** A deleted agent leaves their event behind; the QR on a yard sign must 404, not 500. */
     private function unavailable(Event $event): bool
     {
-        return $event->isCancelled() || $event->isSuspended() || $event->agent === null;
+        return $event->isCancelled() || $event->isDark();
     }
 
     public function show(Event $event): View|Response
@@ -229,14 +227,7 @@ class CheckinController extends Controller
 
             // Per-phone cap across all events. The visitor and consent are still recorded;
             // only the text is skipped and logged as failed (rate_limited).
-            $recentTexts = Message::query()
-                ->where('direction', 'out')
-                ->where('kind', 'checkin')
-                ->where('to_addr', $phone)
-                ->where('created_at', '>=', now()->subDay())
-                ->where(fn ($q) => $q->whereNull('error')->orWhere('error', 'not like', self::RATE_LIMITED.'%'))
-                ->count();
-            $limited = $recentTexts >= self::PHONE_SMS_LIMIT_PER_DAY;
+            $limited = TextLimits::overDailyLimit($phone);
             $suppressed = SmsSuppression::blocks($phone);
 
             return Message::create([
@@ -252,7 +243,7 @@ class CheckinController extends Controller
                 'status' => $limited || $suppressed ? 'failed' : 'queued',
                 'error' => $suppressed
                     ? 'Suppressed: visitor opted out.'
-                    : ($limited ? self::RATE_LIMITED.': more than '.self::PHONE_SMS_LIMIT_PER_DAY.' check-in texts to this number in 24 hours.' : null),
+                    : ($limited ? TextLimits::limitedError() : null),
             ]);
         }));
     }

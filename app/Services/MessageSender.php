@@ -47,8 +47,10 @@ class MessageSender
             return;
         }
 
-        if ($message->event_id !== null && Event::query()->with('agent')->find($message->event_id)?->isSuspended()) {
-            $this->finish($message, 'failed', error: 'Suppressed: account suspended.');
+        $event = $message->event_id === null ? null : Event::query()->with('agent')->find($message->event_id);
+
+        if ($event !== null && $event->isDark()) {
+            $this->finish($message, 'failed', error: $event->agent?->isSuspended() ? 'Suppressed: account suspended.' : 'Suppressed: account not active.');
 
             return;
         }

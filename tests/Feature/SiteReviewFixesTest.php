@@ -230,6 +230,84 @@ class SiteReviewFixesTest extends TestCase
         $this->assertSame(0, Message::count());
     }
 
+    // ---- 6. A revoked agent is stopped like a suspended one --------------------------
+
+    public function test_revoking_an_agent_switches_off_the_qr_the_links_and_the_privacy_details(): void
+    {
+        $this->post('/e/main-st/checkin', $this->payload());
+        $link = \App\Models\ShortLink::query()->firstOrFail();
+
+        $this->agent->forceFill(['approved_at' => null])->save();
+
+        $this->get('/e/main-st')->assertNotFound();
+        $this->post('/e/main-st/checkin', $this->payload(['phone' => '(613) 555-0188']))->assertNotFound();
+        $this->get('/s/'.$link->code)->assertNotFound();
+        $this->get('/privacy?e=main-st')->assertOk()->assertDontSee('Dee Agent');
+        $this->assertSame(1, Visitor::count());
+    }
+
+    public function test_a_text_queued_before_the_revoke_is_refused_at_send_time(): void
+    {
+        $this->post('/e/main-st/checkin', $this->payload(['consent' => null]));
+        $visitor = Visitor::sole();
+        $message = Message::create([
+            'visitor_id' => $visitor->id, 'event_id' => $this->event->id, 'direction' => 'out', 'channel' => 'sms',
+            'kind' => 'checkin', 'to_addr' => '+16135550123', 'from_addr' => '+12894028756', 'body' => 'hi',
+            'provider' => 'log', 'status' => 'queued',
+        ]);
+
+        $this->agent->forceFill(['approved_at' => null])->save();
+        app(MessageSender::class)->send($message->id);
+
+        $this->assertSame('failed', $message->fresh()->status);
+        $this->assertSame('Suppressed: account not active.', $message->fresh()->error);
+    }
+
+    public function test_a_revoked_agent_cannot_add_guests_by_hand(): void
+    {
+        ConsentText::factory()->create(['version' => 'paper-test']);
+        $this->agent->forceFill(['approved_at' => null])->save();
+
+        $this->actingAs($this->agent)->get("/events/{$this->event->id}/visitors/create")->assertRedirect(route('dashboard'));
+        $this->actingAs($this->agent)->post("/events/{$this->event->id}/visitors", ['full_name' => 'Pat Paper', 'phone' => '613 555 0199', 'sms_ok' => '1'])
+            ->assertRedirect(route('dashboard'));
+
+        $this->assertSame(0, Visitor::count());
+        $this->assertSame(0, Message::count());
+    }
+
+    // ---- Manual entry shares the text rules ------------------------------------------
+
+    public function test_manual_entry_stops_texting_a_number_after_three_in_a_day(): void
+    {
+        ConsentText::factory()->create(['version' => 'paper-test']);
+
+        foreach (range(1, 5) as $i) {
+            $event = Event::factory()->create(['agent_id' => $this->agent->id, 'slug' => 'manual-'.$i]);
+            $this->actingAs($this->agent)->post("/events/{$event->id}/visitors", ['full_name' => 'Pat Paper', 'phone' => '613 555 0177', 'sms_ok' => '1'])
+                ->assertRedirect();
+        }
+
+        $this->assertSame(5, Visitor::count());
+        $this->assertSame(3, Message::query()->where('status', '!=', 'failed')->count());
+        $limited = Message::query()->where('status', 'failed')->get();
+        $this->assertCount(2, $limited);
+        $this->assertTrue($limited->every(fn (Message $m) => str_starts_with((string) $m->error, 'rate_limited')));
+    }
+
+    public function test_manual_entry_honours_a_delete_reply_from_an_erased_guest(): void
+    {
+        ConsentText::factory()->create(['version' => 'paper-test']);
+        SmsSuppression::add('+16135550177');
+
+        $this->actingAs($this->agent)->post("/events/{$this->event->id}/visitors", ['full_name' => 'Pat Paper', 'phone' => '613 555 0177', 'sms_ok' => '1'])
+            ->assertRedirect()
+            ->assertSessionHas('status', fn ($s) => str_contains($s, 'no text could be sent'));
+
+        $this->assertSame(1, Visitor::count());
+        $this->assertSame(0, Message::count());
+    }
+
     // ---- 7. DELETE survives as a do-not-text entry -----------------------------------
 
     public function test_delete_erases_the_guest_and_keeps_only_a_hashed_do_not_text_entry(): void
@@ -277,6 +355,18 @@ class SiteReviewFixesTest extends TestCase
         app(MessageSender::class)->send($message->id);
 
         $this->assertSame('failed', $message->fresh()->status);
+    }
+
+    public function test_a_stop_reply_survives_the_retention_sweep_erasing_the_row(): void
+    {
+        $this->post('/e/main-st/checkin', $this->payload());
+        $visitor = Visitor::sole();
+        $visitor->forceFill(['sms_opt_out' => true])->save();
+
+        $visitor->anonymize();
+
+        $this->assertTrue(SmsSuppression::blocks('+16135550123'));
+        $this->assertSame('stop', SmsSuppression::sole()->reason);
     }
 
     public function test_the_retention_sweep_does_not_blacklist_a_number_that_only_aged_out(): void

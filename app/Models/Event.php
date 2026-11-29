@@ -68,6 +68,15 @@ class Event extends Model
         return (bool) $this->agent?->isSuspended();
     }
 
+    /**
+     * The agent behind this event cannot operate: removed, suspended, or approval revoked.
+     * The QR, the short links, the privacy link and every text go quiet. Their data stays.
+     */
+    public function isDark(): bool
+    {
+        return ! $this->agent?->canCreateEvents();
+    }
+
     public function isCancelled(): bool
     {
         return $this->status === 'cancelled';

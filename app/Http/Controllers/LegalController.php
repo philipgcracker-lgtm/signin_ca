@@ -20,9 +20,9 @@ class LegalController extends Controller
         if (is_string($slug = $request->query('e')) && $slug !== '') {
             $event = Event::query()->where('slug', $slug)->with('agent')->first();
 
-            // Same rule as the check-in page: a cancelled event or a suspended or removed
+            // Same rule as the check-in page: a cancelled event or a suspended, revoked or removed
             // agent is not shown, so their details are not exposed through an old link.
-            if ($event && $event->agent && ! $event->isCancelled() && ! $event->isSuspended()) {
+            if ($event && $event->agent && ! $event->isCancelled() && ! $event->isDark()) {
                 $agent = $event->agent;
             }
         }

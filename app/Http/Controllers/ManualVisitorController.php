@@ -9,9 +9,11 @@ use App\Models\ConsentText;
 use App\Models\Event;
 use App\Models\Message;
 use App\Models\ShortLink;
+use App\Models\SmsSuppression;
 use App\Models\Visitor;
 use App\Services\CheckinMessage;
 use App\Services\PhoneNumber;
+use App\Services\TextLimits;
 use App\Sms\SmsProvider;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,8 +32,19 @@ class ManualVisitorController extends Controller
     /** Paper rows accepted per event per hour. */
     private const EVENT_LIMIT_PER_HOUR = 300;
 
-    public function create(Request $request, int $event): View
+    /** A suspended or revoked agent cannot add guests (and so cannot send texts) either. */
+    private function inactive(): RedirectResponse
     {
+        return redirect()->route('dashboard')
+            ->with('error', 'Your account is not active, so guests cannot be added. Contact ScanIn to restore it.');
+    }
+
+    public function create(Request $request, int $event): View|RedirectResponse
+    {
+        if (! $request->user()->canCreateEvents()) {
+            return $this->inactive();
+        }
+
         $event = $this->ownedEvent($request, $event);
         $paper = ConsentText::paper();
 
@@ -44,6 +57,10 @@ class ManualVisitorController extends Controller
 
     public function store(ManualVisitorRequest $request, int $event, SmsProvider $provider): RedirectResponse
     {
+        if (! $request->user()->canCreateEvents()) {
+            return $this->inactive();
+        }
+
         $event = $this->ownedEvent($request, $event);
         abort_if($event->isCancelled(), 404);
 
@@ -57,7 +74,7 @@ class ManualVisitorController extends Controller
         $wantsText = (bool) ($data['sms_ok'] ?? false);
 
         // A number that already replied STOP/DELETE stays opted out: record the lead, queue no text.
-        $optedOut = $wantsText && Visitor::query()->where('phone_e164', $phone)->where('sms_opt_out', true)->exists();
+        $optedOut = $wantsText && SmsSuppression::blocks($phone);
         if ($optedOut) {
             $wantsText = false;
         }
@@ -65,7 +82,7 @@ class ManualVisitorController extends Controller
         $paper = ConsentText::paper();
         abort_if($wantsText && $paper === null, 503, 'Paper consent wording is not available.');
 
-        $result = DB::transaction(function () use ($data, $phone, $event, $wantsText, $paper, $provider, $request, $optedOut) {
+        $result = DB::transaction(function () use ($data, $phone, $event, $wantsText, $paper, $provider, $request) {
             $exists = Visitor::query()
                 ->where('event_id', $event->id)
                 ->where('phone_e164', $phone)
@@ -102,6 +119,9 @@ class ManualVisitorController extends Controller
 
             $link = ShortLink::createFor($event->listing_url, $event->id, $visitor->id);
 
+            // Same per-number daily ceiling as the public check-in: a limited text is recorded as failed.
+            $limited = TextLimits::overDailyLimit($phone);
+
             return Message::create([
                 'visitor_id' => $visitor->id,
                 'event_id' => $event->id,
@@ -112,7 +132,8 @@ class ManualVisitorController extends Controller
                 'from_addr' => $provider->from(),
                 'body' => CheckinMessage::build($event, $event->agent, $link->url()),
                 'provider' => $provider->name(),
-                'status' => 'queued',
+                'status' => $limited ? 'failed' : 'queued',
+                'error' => $limited ? TextLimits::limitedError() : null,
             ]);
         });
 
@@ -120,16 +141,18 @@ class ManualVisitorController extends Controller
             return back()->withInput()->withErrors(['phone' => "That number is already on this open house's list."]);
         }
 
-        if ($result instanceof Message) {
+        $sending = $result instanceof Message && $result->status === 'queued';
+
+        if ($sending) {
             SendQueuedMessage::dispatchAfterResponse($result->id);
         }
 
         return redirect()
             ->route('visitors.create', $event->id)
             ->with('status', trim($data['full_name']).' added'.match (true) {
-                $result instanceof Message => '; the listing text is on its way.',
+                $sending => '; the listing text is on its way.',
                 // Neutral on purpose: opt-outs are phone-wide, so naming the reason would tell one agent about another agent's visitor.
-                $optedOut => '; no text could be sent to this number.',
+                $optedOut || $result instanceof Message => '; no text could be sent to this number.',
                 default => '; no text sent.',
             });
     }
