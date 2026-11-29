@@ -9,7 +9,12 @@
 <meta property="og:url" content="{{ route('sheet') }}">
 <meta property="og:title" content="Free printable open house sign-in sheet (Canada)">
 <meta property="og:description" content="A one-page open house sign-in sheet with an OK-to-text tick box and the consent wording printed on it.">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="{{ asset('og-image.png') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ScanIn: free printable open house sign-in sheet for Canadian agents">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{ asset('og-image.png') }}">
 <style>
 .sheet{margin:24px 0}
 .sheet h2.s{font-size:1.3rem;margin:0 0 12px}

@@ -9,7 +9,12 @@
 <meta property="og:url" content="{{ url('/') }}">
 <meta property="og:title" content="ScanIn: open house sign-in for Canadian agents">
 <meta property="og:description" content="Guests scan a QR code at the door and check in on their own phone. ScanIn texts them your listing link and keeps every guest, with consent on file, in one list.">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="{{ asset('og-image.png') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ScanIn: open house sign-in for Canadian agents">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{ asset('og-image.png') }}">
 <!-- Google Tag Manager (marketing home page only; not on check-in, login or dashboard pages) -->
 <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-MTQTKZFM');</script>
 <!-- End Google Tag Manager -->
