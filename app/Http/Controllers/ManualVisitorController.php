@@ -15,8 +15,10 @@ use App\Services\CheckinMessage;
 use App\Services\PhoneNumber;
 use App\Services\TextLimits;
 use App\Sms\SmsProvider;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
@@ -82,7 +84,12 @@ class ManualVisitorController extends Controller
         $paper = ConsentText::paper();
         abort_if($wantsText && $paper === null, 503, 'Paper consent wording is not available.');
 
-        $result = DB::transaction(function () use ($data, $phone, $event, $wantsText, $paper, $provider, $request) {
+        // The daily text count and the insert must not interleave with another entry for the
+        // same number (here or on the public check-in), or simultaneous adds can pass the
+        // limit together. Same per-number lock the public check-in takes; the transaction
+        // commits before the lock is released.
+        try {
+            $result = Cache::lock('checkin-phone:'.$phone, 10)->block(2, fn () => DB::transaction(function () use ($data, $phone, $event, $wantsText, $paper, $provider, $request) {
             $exists = Visitor::query()
                 ->where('event_id', $event->id)
                 ->where('phone_e164', $phone)
@@ -135,7 +142,10 @@ class ManualVisitorController extends Controller
                 'status' => $limited ? 'failed' : 'queued',
                 'error' => $limited ? TextLimits::limitedError() : null,
             ]);
-        });
+            }));
+        } catch (LockTimeoutException) {
+            return back()->withInput()->withErrors(['phone' => 'Another entry for this number is saving right now. Wait a moment and try again.']);
+        }
 
         if ($result === false) {
             return back()->withInput()->withErrors(['phone' => "That number is already on this open house's list."]);

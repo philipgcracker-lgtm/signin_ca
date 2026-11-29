@@ -295,6 +295,23 @@ class SiteReviewFixesTest extends TestCase
         $this->assertTrue($limited->every(fn (Message $m) => str_starts_with((string) $m->error, 'rate_limited')));
     }
 
+    public function test_manual_entry_waits_for_the_per_number_lock_instead_of_racing_the_limit(): void
+    {
+        ConsentText::factory()->create(['version' => 'paper-test']);
+
+        // Another entry for this number (public or manual) is mid-save and holds the lock.
+        $held = \Illuminate\Support\Facades\Cache::lock('checkin-phone:+16135550177', 30);
+        $this->assertTrue($held->get());
+
+        $this->actingAs($this->agent)->post("/events/{$this->event->id}/visitors", ['full_name' => 'Pat Paper', 'phone' => '613 555 0177', 'sms_ok' => '1'])
+            ->assertSessionHasErrors('phone');
+
+        $this->assertSame(0, Visitor::count());
+        $this->assertSame(0, Message::count());
+
+        $held->release();
+    }
+
     public function test_manual_entry_honours_a_delete_reply_from_an_erased_guest(): void
     {
         ConsentText::factory()->create(['version' => 'paper-test']);
