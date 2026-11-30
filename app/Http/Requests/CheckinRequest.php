@@ -23,17 +23,29 @@ class CheckinRequest extends FormRequest
             'phone' => [
                 'required', 'string', 'max:30',
                 function (string $attribute, mixed $value, \Closure $fail) {
-                    if (PhoneNumber::toE164((string) $value) === null) {
+                    $e164 = PhoneNumber::toE164((string) $value);
+
+                    if ($e164 === null) {
                         $fail('Enter a valid mobile number, for example 613 555 0123.');
+                    } elseif (! PhoneNumber::isCanadianMobileCandidate($e164)) {
+                        $fail('Enter a Canadian mobile number, for example 613 555 0123.');
                     }
                 },
             ],
-            'consent' => ['accepted'],
+            // Both boxes are optional and unticked by default: checking in never depends on them.
+            'consent' => ['nullable', 'boolean'],
+            'marketing' => ['nullable', 'boolean'],
             // Only online wording already in force: never a paper or future-dated version.
             'consent_text_id' => [
                 'required', 'integer',
                 Rule::exists('consent_texts', 'id')->where(
-                    fn ($q) => $q->where('version', 'not like', 'paper-%')->where('effective_from', '<=', now()),
+                    fn ($q) => $q->where('version', 'not like', 'paper-%')->where('version', 'not like', 'marketing-%')->where('effective_from', '<=', now()),
+                ),
+            ],
+            'marketing_consent_text_id' => [
+                'nullable', 'integer',
+                Rule::exists('consent_texts', 'id')->where(
+                    fn ($q) => $q->where('version', 'like', 'marketing-%')->where('effective_from', '<=', now()),
                 ),
             ],
             'email' => ['nullable', 'email:rfc', 'max:255'],
@@ -49,7 +61,6 @@ class CheckinRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'consent.accepted' => 'Please tick the box to agree to receive the text message.',
             'full_name.required' => 'Please enter your name.',
             'phone.required' => 'Please enter your mobile number.',
         ];

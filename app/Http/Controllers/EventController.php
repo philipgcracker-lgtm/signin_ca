@@ -22,6 +22,10 @@ class EventController extends Controller
             return $this->pending($request);
         }
 
+        if (! $request->user()->hasSenderProfile()) {
+            return $this->needsProfile();
+        }
+
         return view('events.create');
     }
 
@@ -29,6 +33,10 @@ class EventController extends Controller
     {
         if (! $request->user()->canCreateEvents()) {
             return $this->pending($request);
+        }
+
+        if (! $request->user()->hasSenderProfile()) {
+            return $this->needsProfile();
         }
 
         $event = Event::create([
@@ -143,6 +151,13 @@ class EventController extends Controller
             'event_start' => $request->startsAt()->copy()->setTimezone($tz),
             'event_end' => $request->endsAt()->setTimezone($tz),
         ];
+    }
+
+    /** Guests are texted in the agent's name: brokerage, address and phone must be on file first. */
+    private function needsProfile(): RedirectResponse
+    {
+        return redirect()->route('profile.edit')
+            ->with('error', 'Add your brokerage, its mailing address and your phone number first. Guests are texted in your name, and Canadian anti-spam law requires those details.');
     }
 
     private function pending(Request $request): RedirectResponse

@@ -76,7 +76,7 @@ class InboundSmsController extends Controller
 
         if ($isDelete) {
             foreach ($visitors as $visitor) {
-                $visitor->anonymize();
+                $visitor->anonymize(suppress: true);
             }
 
             return $this->twiml('Your information has been deleted from ScanIn and you will not receive more messages. Reply to this number if you need anything else.');

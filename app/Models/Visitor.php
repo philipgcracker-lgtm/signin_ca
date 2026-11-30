@@ -50,10 +50,24 @@ class Visitor extends Model
      * score, and the consent records, now marked revoked. A consent record is the
      * proof that texting was lawful, so it outlives the person's details.
      * The dashboard and CSV already treat anonymized_at as "details removed".
+     *
+     * $suppress is true when the person asked for deletion (reply DELETE): the number
+     * goes on the do-not-text list as a keyed hash before it is erased, so no agent can
+     * text them again. Retention-sweep erasures pass false: a number that merely aged
+     * out has not asked to be left alone, unless it had already replied STOP.
      */
-    public function anonymize(): void
+    public function anonymize(bool $suppress = false): void
     {
-        DB::transaction(function () {
+        $phone = (string) $this->phone_e164;
+
+        DB::transaction(function () use ($suppress, $phone) {
+            // Someone who already replied STOP keeps that opt-out even after their row is
+            // erased: it lived on this row only, so without an entry here the number would
+            // become textable again the day the retention sweep anonymizes it.
+            if (($suppress || $this->sms_opt_out) && ! str_starts_with($phone, 'deleted-')) {
+                SmsSuppression::add($phone, $suppress ? 'delete' : 'stop');
+            }
+
             $this->shortLinks()->delete();
 
             $this->messages()->where('direction', 'out')->update(['to_addr' => 'deleted', 'body' => '[deleted]', 'error' => null]);

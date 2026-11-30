@@ -68,6 +68,15 @@ class Event extends Model
         return (bool) $this->agent?->isSuspended();
     }
 
+    /**
+     * The agent behind this event cannot operate: removed, suspended, or approval revoked.
+     * The QR, the short links, the privacy link and every text go quiet. Their data stays.
+     */
+    public function isDark(): bool
+    {
+        return ! $this->agent?->canCreateEvents();
+    }
+
     public function isCancelled(): bool
     {
         return $this->status === 'cancelled';
@@ -80,6 +89,30 @@ class Event extends Model
     public function hasEnded(): bool
     {
         return now()->greaterThanOrEqualTo($this->event_end);
+    }
+
+    /** Minutes either side of the listed times during which the QR still checks guests in. */
+    public const CHECKIN_GRACE_MINUTES = 30;
+
+    /** Early arrivals and guests lingering past the end are both real: the QR works in this window. */
+    public function checkinOpensAt(): \Illuminate\Support\Carbon
+    {
+        return $this->event_start->copy()->subMinutes(self::CHECKIN_GRACE_MINUTES);
+    }
+
+    public function checkinClosesAt(): \Illuminate\Support\Carbon
+    {
+        return $this->event_end->copy()->addMinutes(self::CHECKIN_GRACE_MINUTES);
+    }
+
+    public function checkinNotOpenYet(): bool
+    {
+        return now()->lessThan($this->checkinOpensAt());
+    }
+
+    public function checkinClosed(): bool
+    {
+        return now()->greaterThanOrEqualTo($this->checkinClosesAt());
     }
 
     /**

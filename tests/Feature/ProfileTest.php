@@ -30,6 +30,9 @@ class ProfileTest extends TestCase
             ->patch('/profile', [
                 'full_name' => 'Test User',
                 'email' => 'test@example.com',
+                'brokerage_name' => 'Test Realty',
+                'brokerage_address' => '1 Main St, Welland, ON',
+                'phone' => '905 555 0100',
             ]);
 
         $response

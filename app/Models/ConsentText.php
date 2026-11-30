@@ -32,6 +32,21 @@ class ConsentText extends Model
     {
         return static::query()
             ->where('version', 'not like', 'paper-%')
+            ->where('version', 'not like', 'marketing-%')
+            ->where('effective_from', '<=', now())
+            ->orderByDesc('effective_from')
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
+     * The optional "keep me posted" wording (versions starting "marketing-"), shown as its
+     * own unticked box. Null means no such wording is published and the form omits the box.
+     */
+    public static function marketing(): ?self
+    {
+        return static::query()
+            ->where('version', 'like', 'marketing-%')
             ->where('effective_from', '<=', now())
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
@@ -58,24 +73,38 @@ class ConsentText extends Model
      */
     public function renderBlank(): string
     {
-        return str_replace(['{agent_name}', '{brokerage}'], '____________________', $this->body);
+        return str_replace(
+            ['{agent_name}', '{brokerage}', '{agent_address}', '{agent_phone}'],
+            '____________________',
+            $this->body,
+        );
     }
 
     /**
      * Fill the agent placeholders for display. The stored body keeps the
-     * placeholders; the version identifies exactly what was shown.
+     * placeholders; the version identifies exactly what was shown. A detail the
+     * agent has not entered drops out together with its comma or brackets.
      */
     public function renderFor(Agent $agent): string
     {
+        $values = [
+            'agent_name' => (string) $agent->full_name,
+            'brokerage' => (string) $agent->brokerage_name,
+            'agent_address' => (string) $agent->brokerage_address,
+            'agent_phone' => (string) $agent->phone,
+        ];
+
         $body = $this->body;
 
-        if (blank($agent->brokerage_name)) {
-            $body = str_replace([' ({brokerage})', ', {brokerage}'], '', $body);
+        foreach ($values as $key => $value) {
+            if (blank($value)) {
+                $body = str_replace([' ({'.$key.'})', ', {'.$key.'}'], '', $body);
+            }
         }
 
         return str_replace(
-            ['{agent_name}', '{brokerage}'],
-            [$agent->full_name, (string) $agent->brokerage_name],
+            array_map(fn ($k) => '{'.$k.'}', array_keys($values)),
+            array_values($values),
             $body,
         );
     }
