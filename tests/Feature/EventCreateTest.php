@@ -95,6 +95,21 @@ class EventCreateTest extends TestCase
         $this->assertSame(0, Event::query()->count());
     }
 
+    public function test_tonights_date_is_allowed_in_the_evening_when_utc_is_already_tomorrow(): void
+    {
+        // 10:00 PM Mon Nov 30 in Toronto is already Tue Dec 1 in UTC.
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-01 03:00:00', 'UTC'));
+        $agent = Agent::factory()->create();
+
+        $this->actingAs($agent)->post('/events', $this->payload(['event_date' => '2026-11-30']))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, Event::query()->count());
+
+        $this->actingAs($agent)->post('/events', $this->payload(['event_date' => '2026-11-29']))
+            ->assertSessionHasErrors('event_date');
+        $this->assertSame(1, Event::query()->count());
+    }
+
     public function test_listing_url_is_required(): void
     {
         $this->actingAs(Agent::factory()->create())->post('/events', $this->payload(['listing_url' => '']))

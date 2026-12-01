@@ -28,7 +28,9 @@ class EventRequest extends FormRequest
         // A new date can not be in the past. When editing, leaving the date as it
         // was is always fine, so a past event's other details can still be fixed.
         if (! $this->keepsExistingDate()) {
-            $dateRules[] = 'after_or_equal:today';
+            // Today in Toronto, not UTC: the app clock is UTC, which is already
+            // tomorrow for an agent entering tonight's open house after about 7 PM.
+            $dateRules[] = 'after_or_equal:'.Carbon::now('America/Toronto')->format('Y-m-d');
         }
 
         return [
