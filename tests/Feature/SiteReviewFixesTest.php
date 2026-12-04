@@ -230,6 +230,26 @@ class SiteReviewFixesTest extends TestCase
         $this->assertSame(0, Message::count());
     }
 
+    public function test_manual_entry_will_not_text_a_non_canadian_number_but_can_still_record_it(): void
+    {
+        ConsentText::factory()->create(['version' => 'paper-test']);
+
+        foreach (['876 555 0123', '212 555 0123', '900 555 0123', '613 411 2222'] as $bad) {
+            $this->actingAs($this->agent)->post("/events/{$this->event->id}/visitors", ['full_name' => 'Pat Paper', 'phone' => $bad, 'sms_ok' => '1'])
+                ->assertSessionHasErrors('phone');
+        }
+
+        $this->assertSame(0, Visitor::count());
+        $this->assertSame(0, Message::count());
+
+        // Not ticking "OK to text" records the lead and sends nothing.
+        $this->actingAs($this->agent)->post("/events/{$this->event->id}/visitors", ['full_name' => 'Pat Paper', 'phone' => '212 555 0123'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, Visitor::count());
+        $this->assertSame(0, Message::count());
+    }
+
     // ---- 6. A revoked agent is stopped like a suspended one --------------------------
 
     public function test_revoking_an_agent_switches_off_the_qr_the_links_and_the_privacy_details(): void
