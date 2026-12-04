@@ -26,8 +26,14 @@ class ManualVisitorRequest extends FormRequest
             'phone' => [
                 'required', 'string', 'max:30',
                 function (string $attribute, mixed $value, \Closure $fail) {
-                    if (PhoneNumber::toE164((string) $value) === null) {
+                    $e164 = PhoneNumber::toE164((string) $value);
+
+                    if ($e164 === null) {
                         $fail('Enter a valid mobile number, for example 613 555 0123.');
+                    } elseif ($this->boolean('sms_ok') && ! PhoneNumber::isCanadianMobileCandidate($e164)) {
+                        // Same rule as the public check-in, applied only when a text would go out.
+                        // A number that is not texted can still be recorded as a lead.
+                        $fail('We can only text Canadian mobile numbers. Untick "OK to text" to save this visitor without a text.');
                     }
                 },
             ],
